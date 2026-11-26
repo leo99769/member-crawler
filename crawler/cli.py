@@ -48,9 +48,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     crawl = sub.add_parser("crawl", help="执行采集")
     crawl.add_argument("--mode", default="full",
-                       choices=["full", "incremental", "category", "pages", "retry"],
-                       help="full=全量 incremental=增量 category=指定分类 pages=指定页码 retry=补爬")
+                       choices=["full", "incremental", "category", "pages", "keyword", "retry"],
+                       help="full=全量 incremental=增量 category=指定分类 pages=指定页码 keyword=关键词 retry=补爬")
     crawl.add_argument("--category", help="分类 slug 或名称")
+    crawl.add_argument("--keyword", help="搜索关键词（配合 --mode keyword）")
     crawl.add_argument("--pages", help="页码，如 3 或 1-5")
     crawl.add_argument("--resume", action="store_true", help="从断点继续")
     crawl.add_argument("--refresh", action="store_true", help="已爬过的条目也重新抓取")
@@ -125,6 +126,13 @@ def cmd_auth(app: CrawlerApp, args) -> int:
 
 
 def cmd_crawl(app: CrawlerApp, args) -> int:
+    if args.mode == "keyword" and not args.keyword:
+        print("关键词模式需要 --keyword，例如：--mode keyword --keyword \"猫\"")
+        return 1
+    if args.keyword and args.mode != "keyword":
+        print("--keyword 只能与 --mode keyword 一起使用")
+        return 1
+
     app.ensure_login()
     result = app.crawl(
         mode=args.mode,
@@ -133,6 +141,7 @@ def cmd_crawl(app: CrawlerApp, args) -> int:
         resume=args.resume,
         refresh=args.refresh,
         limit=args.limit,
+        keyword=args.keyword,
     )
     print(result.report)
     if result.report_path:

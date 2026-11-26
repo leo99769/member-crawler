@@ -73,6 +73,8 @@ DEFAULTS: dict[str, Any] = {
     },
     "crawl": {
         "listing_path": "",
+        "keyword_path": "",
+        "page_size": 0,
         "first_page": 1,
         "max_pages": 200,
         "max_items": 0,
@@ -205,6 +207,17 @@ def validate(cfg: Config, sel: Config) -> None:
     listing = str(cfg.get("crawl.listing_path", ""))
     if "{slug}" not in listing or "{page}" not in listing:
         raise ConfigError("crawl.listing_path 必须同时包含 {slug} 与 {page} 占位符")
+
+    keyword_path = str(cfg.get("crawl.keyword_path", "") or "")
+    if keyword_path:
+        if "{keyword}" not in keyword_path:
+            raise ConfigError("crawl.keyword_path 必须包含 {keyword} 占位符")
+        if "{page}" not in keyword_path and "{offset}" not in keyword_path:
+            raise ConfigError("crawl.keyword_path 必须包含 {page} 或 {offset} 占位符")
+        if "{offset}" in keyword_path and int(cfg.get("crawl.page_size", 0) or 0) <= 0:
+            raise ConfigError("keyword_path 使用 {offset} 时必须设置 crawl.page_size（每页条数）")
+    if int(cfg.get("crawl.page_size", 0) or 0) < 0:
+        raise ConfigError("crawl.page_size 不能为负数")
 
     categories = sel.get("categories") or []
     if not isinstance(categories, list) or not categories:

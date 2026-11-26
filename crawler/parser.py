@@ -60,9 +60,17 @@ class Parser:
         self.max_content_chars = int(cfg.get("crawl.max_content_chars", 200000) if cfg else 200000) or 200000
 
     # ============================================================ 列表页
-    def parse_listing(self, html: str, page_url: str) -> PageResult:
+    def _listing_opt(self, key: str, profile: str | None, default=None):
+        """优先用 profile（如 search）下的同名配置，其次回落到 listing。"""
+        if profile:
+            conf = self.sel.get(profile)
+            if isinstance(conf, dict) and key in conf:
+                return conf[key]
+        return self.sel.get(f"listing.{key}", default)
+
+    def parse_listing(self, html: str, page_url: str, profile: str | None = None) -> PageResult:
         soup = self._soup(html)
-        item_sel = str(self.sel.get("listing.item", "") or "")
+        item_sel = str(self._listing_opt("item", profile, "") or "")
         if not item_sel:
             raise ParseError("未配置 listing.item 选择器")
 
@@ -71,12 +79,13 @@ class Parser:
         except Exception as exc:
             raise ParseError(f"列表选择器语法错误「{item_sel}」：{exc}") from exc
 
-        link_sel = str(self.sel.get("listing.link", "") or "")
-        title_sel = str(self.sel.get("listing.title", "") or "")
-        summary_sel = str(self.sel.get("listing.summary", "") or "")
-        cover_sel = str(self.sel.get("listing.cover", "") or "")
-        date_sel = str(self.sel.get("listing.date", "") or "")
-        skip_patterns = [re.compile(p, re.I) for p in _as_list(self.sel.get("listing.skip_url_patterns"))]
+        link_sel = str(self._listing_opt("link", profile, "") or "")
+        title_sel = str(self._listing_opt("title", profile, "") or "")
+        summary_sel = str(self._listing_opt("summary", profile, "") or "")
+        cover_sel = str(self._listing_opt("cover", profile, "") or "")
+        date_sel = str(self._listing_opt("date", profile, "") or "")
+        skip_patterns = [re.compile(p, re.I)
+                         for p in _as_list(self._listing_opt("skip_url_patterns", profile))]
 
         items: list[ListingItem] = []
         seen: set[str] = set()
@@ -99,7 +108,7 @@ class Parser:
 
         next_url = ""
         has_next = False
-        next_sel = str(self.sel.get("listing.next_page", "") or "")
+        next_sel = str(self._listing_opt("next_page", profile, "") or "")
         if next_sel:
             try:
                 next_node = soup.select_one(next_sel)

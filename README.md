@@ -178,12 +178,40 @@ python -m crawler crawl --mode full
 | `crawl --mode incremental` | 增量：连续 N 页没有新 URL 就停（默认 2 页） |
 | `crawl --mode category --category tech` | 只跑指定分类 |
 | `crawl --mode pages --category tech --pages 3` | 只跑指定页；`--pages 1-5` 跑区间 |
+| `crawl --mode keyword --keyword "猫" --pages 1-3` | **按关键词搜索采集** |
 | `crawl --mode retry --limit 200` | 补爬：重试所有「待补爬」记录 |
 | `crawl --mode full --resume` | 从断点继续（上次被 Ctrl+C / 断网 / 封禁打断） |
 | `crawl --mode full --refresh` | 已爬过的也重新抓（内容更新时用） |
 | `crawl ... --max-items 50` | 本次最多处理 50 条详情，适合小流量试跑 |
 
 常用覆盖参数：`--concurrency 1`、`--delay-min 2 --delay-max 4`、`--max-pages 20`、`--max-items 50`、`--no-media`。
+
+### 关键词爬取
+
+在 `config.yaml` 里配好搜索页模板，就能按关键词采集：
+
+```yaml
+crawl:
+  keyword_path: "/search?q={keyword}&page={page}"   # 用 {offset} 分页的站点改成 offset={offset}
+  page_size: 20                                     # 用 {offset} 时必填（每页条数）
+```
+
+```bash
+python -m crawler crawl --mode keyword --keyword "猫" --pages 1-3
+python -m crawler crawl --mode keyword --keyword "猫" --max-items 50
+```
+
+- `{keyword}` 会自动 URL 编码，中文、空格都安全；
+- 支持 `{page}`（页码）和 `{offset}`（偏移量）两种分页方式；
+- 搜索结果页结构与分类页不同时，在 `selectors.yaml` 里加一个 `search:` 块（字段与 `listing` 相同），不写则自动复用 `listing`；
+- 断点续爬同样适用，检查点按 `kw:<关键词>` 区分；
+- **搜索页常是 robots.txt 的重点限制对象**：程序会先校验，被禁止时直接跳过并记日志，不会硬闯（已有对应测试）。
+
+本地演示站带 `/search` 接口，测试已覆盖「2 页 / 10 条 / 其中 1 条 404」的完整链路：
+
+```bash
+python -m pytest tests/test_integration.py -k keyword -q
+```
 
 ### 断点续爬怎么工作
 
@@ -341,6 +369,8 @@ logs/
 | `site.base_url` | 站点根地址 | 必须含协议 |
 | `site.respect_robots` | 是否遵守 robots | 保持 `true` |
 | `crawl.listing_path` | 分页模板 | 必须含 `{slug}` `{page}` |
+| `crawl.keyword_path` | 关键词搜索页模板 | 必须含 `{keyword}` + `{page}`/`{offset}` |
+| `crawl.page_size` | 搜索页每页条数 | 用 `{offset}` 时必填 |
 | `crawl.max_pages` | 单分类页数上限 | 防止分页死循环 |
 | `crawl.max_items` | 本次详情处理上限 | 0 不限；试跑填 50 |
 | `crawl.incremental_overlap_pages` | 增量判定页数 | 2~3 |

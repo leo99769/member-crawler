@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from crawler.exceptions import ConfigError
 from crawler.models import Status
 from crawler.reporter import Reporter
 
@@ -87,3 +88,40 @@ def test_robots_blocks_private_path(app_factory, demo_server):
     app = app_factory()
     assert app.robots.can_fetch(f"{demo_server.base_url}/category/tech/page/1") is True
     assert app.robots.can_fetch(f"{demo_server.base_url}/private/hidden-tech") is False
+
+
+def test_keyword_mode(app_factory):
+    app = app_factory(crawl={"keyword_path": "/search?q={keyword}&page={page}", "page_size": 5})
+    app.ensure_login()
+
+    result = app.crawl(mode="keyword", keyword="设计", pages="1-2")
+
+    assert result.status == "done"
+    assert result.stats["pages_ok"] == 2
+    assert result.stats["items_seen"] == 10
+
+    stats = app.storage.stats()
+    assert stats["total"] == 10
+    assert stats["by_status"][Status.DONE] == 9      # 其中 1 条命中演示站的 404
+    assert stats["by_status"][Status.INVALID] == 1
+    rows = app.storage._conn.execute(  # noqa: SLF001 - 测试内直查
+        "SELECT title FROM resources").fetchall()
+    assert all("设计" in row["title"] for row in rows)
+
+
+def test_keyword_mode_requires_keyword(app_factory):
+    app = app_factory(crawl={"keyword_path": "/search?q={keyword}&page={page}", "page_size": 5})
+    with pytest.raises(ConfigError):
+        app.crawl(mode="keyword")
+
+
+def test_keyword_mode_respects_robots(app_factory):
+    """搜索页被 robots 禁止时，一页都不抓，也不写库。"""
+    app = app_factory(crawl={"keyword_path": "/private/search?q={keyword}&page={page}",
+                             "page_size": 5})
+    app.ensure_login()
+    result = app.crawl(mode="keyword", keyword="设计", pages="1")
+
+    assert result.status == "done"
+    assert result.stats["pages_ok"] == 0
+    assert app.storage.stats()["total"] == 0

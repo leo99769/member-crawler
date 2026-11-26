@@ -21,6 +21,16 @@ listing:
   next_page: "a.next-page"         # 下一页（找不到即视为末页）
   empty_marker: "div.empty-tip"    # 空列表提示
 
+# 关键词搜索结果页的选择器（结构与列表页不同时使用；不写则回落到 listing）
+search:
+  item: "div.search-result"
+  link: "a.result-title"
+  title: "a.result-title"
+  summary: "p.result-desc"
+  date: "span.result-date"
+  next_page: "a.next-page"
+  skip_url_patterns: []
+
 detail:
   title: "h1.article-title"
   summary: "div.article-summary"

@@ -12,7 +12,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import urljoin
+from urllib.parse import quote, urljoin
 
 from .checkpoint import Checkpoint
 from .cleaner import short_hash
@@ -59,6 +59,7 @@ class Scheduler:
         self.concurrency = max(1, int(cfg.get("http.concurrency", 2)))
         self.first_page = int(cfg.get("crawl.first_page", 1))
         self.max_pages = int(cfg.get("crawl.max_pages", 200))
+        self.page_size = int(cfg.get("crawl.page_size", 0) or 0)
         self.max_items = int(cfg.get("crawl.max_items", 0) or 0)
         self._detail_budget = self.max_items
         self.limit_reached = False
@@ -76,8 +77,15 @@ class Scheduler:
     # ============================================================ 入口
     def run(self, mode: str = "full", category: str | None = None,
             pages: str | None = None, resume: bool = False,
-            refresh: bool = False, limit: int = 0) -> RunResult:
-        target = category or "*"
+            refresh: bool = False, limit: int = 0,
+            keyword: str | None = None) -> RunResult:
+        if mode == "keyword":
+            if not keyword or not str(keyword).strip():
+                raise ConfigError("关键词模式必须提供 --keyword")
+            keyword = str(keyword).strip()
+            target = f"kw:{keyword}"
+        else:
+            target = category or "*"
         self.run_id = f"{today_stamp()}-{short_hash(mode + target, 4)}"
         self.reporter = Reporter(self.run_id, mode, target,
                                  self.cfg.path(self.cfg.get("logging.dir", "logs")))
@@ -94,7 +102,7 @@ class Scheduler:
             if mode == "retry":
                 self._retry_pending(limit or 200)
             else:
-                for cat, start, end, incremental in self._build_tasks(mode, category, pages):
+                for cat, start, end, incremental in self._build_tasks(mode, category, pages, keyword):
                     if self.aborted or self.limit_reached:
                         break
                     self._crawl_category(cat, start, end, incremental, refresh)
@@ -114,8 +122,14 @@ class Scheduler:
         return self._finalize(status)
 
     # ============================================================ 任务编排
-    def _build_tasks(self, mode: str, category: str | None, pages: str | None):
+    def _build_tasks(self, mode: str, category: str | None, pages: str | None,
+                     keyword: str | None = None):
         categories = self.sel.get("categories") or []
+
+        if mode == "keyword":
+            start, end = parse_page_spec(pages, self.first_page, self.max_pages)
+            return [({"slug": f"kw:{keyword}", "name": f"关键词「{keyword}」",
+                      "keyword": keyword}, start, end, False)]
 
         if mode in ("category", "pages"):
             if not category:
@@ -163,7 +177,7 @@ class Scheduler:
                 page += 1
                 continue
 
-            page_url = self._page_url(slug, page)
+            page_url = self._page_url(cat, page)
             started = time.monotonic()
             try:
                 resp = self.http.get(page_url, referer=self.base_url)
@@ -201,7 +215,9 @@ class Scheduler:
                 return
 
             try:
-                result = self.parser.parse_listing(resp.text, resp.url)
+                result = self.parser.parse_listing(
+                    resp.text, resp.url,
+                    profile="search" if cat.get("keyword") else None)
             except ParseError as exc:
                 self.reporter.page_failed(slug, page, f"解析失败：{exc}")
                 self._record_failure(page_url, "listing_parse", exc)
@@ -247,9 +263,25 @@ class Scheduler:
 
             page += 1
 
-    def _page_url(self, slug: str, page: int) -> str:
-        template = str(self.cfg.get("crawl.listing_path", ""))
-        path = template.format(slug=slug, page=page)
+    def _page_url(self, cat: dict, page: int) -> str:
+        """按分类或关键词生成列表页 URL。"""
+        keyword = str(cat.get("keyword") or "")
+        if keyword:
+            template = str(self.cfg.get("crawl.keyword_path") or "")
+            if not template:
+                raise ConfigError("关键词模式需要在 config 中配置 crawl.keyword_path")
+            values = {
+                "keyword": quote(keyword, safe=""),
+                "page": page,
+                "offset": (page - self.first_page) * max(1, self.page_size),
+            }
+        else:
+            template = str(self.cfg.get("crawl.listing_path", ""))
+            values = {"slug": str(cat.get("slug") or ""), "page": page}
+        try:
+            path = template.format(**values)
+        except KeyError as exc:
+            raise ConfigError(f"列表 URL 模板缺少占位符：{exc}") from exc
         return urljoin(self.base_url + "/", path)
 
     # ============================================================ 详情处理

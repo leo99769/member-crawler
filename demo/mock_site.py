@@ -17,7 +17,7 @@ import secrets
 import threading
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 CATEGORIES = [
     ("tech", "技术文档"),
@@ -178,6 +178,54 @@ class DemoServer:
   <span class="card-date">{date}</span>
 </div>"""
 
+    def search_page(self, keyword: str, page: int, per_page: int = 5) -> str:
+        """按关键词过滤演示资源，用于验证关键词模式。"""
+        keyword = (keyword or "").strip()
+        matches = []
+        if keyword:
+            needle = keyword.lower()
+            for slug, name in CATEGORIES:
+                for p in range(1, self.pages + 1):
+                    for idx in range(1, self.per_page + 1):
+                        n = (p - 1) * self.per_page + idx
+                        title = f"{name}示例资源 {n:02d}"
+                        if needle in f"{title} {name} {slug}".lower():
+                            matches.append((slug, p, idx, n, name, title))
+
+        total = len(matches)
+        start = max(0, (page - 1) * per_page)
+        chunk = matches[start:start + per_page]
+
+        if chunk:
+            cards = "".join(self._search_card(slug, p, idx, n, name, title)
+                            for slug, p, idx, n, name, title in chunk)
+        else:
+            cards = '<div class="empty-tip">没有找到相关内容</div>'
+
+        pager = ""
+        if start + per_page < total:
+            pager = (f'<div class="pager"><a class="next-page" '
+                     f'href="/search?q={quote(keyword)}&amp;page={page + 1}">下一页</a></div>')
+
+        return self._wrap(f"搜索 {keyword}", f"""
+<div class="wrap">
+  <h1>搜索：{html.escape(keyword)}</h1>
+  <p class="card-desc">共 {total} 条结果，第 {page} 页</p>
+  <div class="list">{cards}</div>
+  {pager}
+</div>""")
+
+    def _search_card(self, slug: str, page: int, idx: int, n: int,
+                     name: str, title: str) -> str:
+        rid = f"r-{slug}-{page}-{idx}"
+        date = self._date(n).strftime("%Y-%m-%d")
+        return f"""
+<div class="search-result">
+  <a class="result-title" href="/resource/{rid}">{title}</a>
+  <p class="result-desc">这是 {name} 分类下的第 {n} 条演示资源，命中关键词。</p>
+  <span class="result-date">{date}</span>
+</div>"""
+
     def detail_page(self, rid: str) -> str:
         parts = rid.split("-")
         slug, page, idx = parts[1], int(parts[2]), int(parts[3])
@@ -335,6 +383,19 @@ class _Handler(BaseHTTPRequestHandler):
                 self._redirect("/login")
                 return
             self._send(200, self.app.account_page())
+            return
+
+        if path == "/search":
+            if not self._auth_ok():
+                self._redirect("/login")
+                return
+            query = parse_qs(parsed.query)
+            keyword = (query.get("q") or [""])[0]
+            try:
+                page_no = max(1, int((query.get("page") or ["1"])[0]))
+            except ValueError:
+                page_no = 1
+            self._send(200, self.app.search_page(keyword, page_no))
             return
 
         if path.startswith("/category/"):
