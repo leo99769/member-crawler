@@ -1,0 +1,66 @@
+# =============================================================================
+# 站点选择器（换站只改这一份）
+# 支持任意 CSS 选择器；详情页字段缺失时会自动回退到 <meta> / OG 标签。
+# =============================================================================
+
+categories:
+  - slug: "tech"
+    name: "技术文档"
+  - slug: "design"
+    name: "设计素材"
+  - slug: "video"
+    name: "视频教程"
+
+listing:
+  item: "div.card"                 # 列表项容器
+  link: "a.card-title"             # 条目链接（不写则取容器内第一个 a[href]）
+  title: "a.card-title"            # 标题
+  summary: "p.card-desc"           # 简介
+  cover: "img.card-cover"          # 封面（支持 data-src 懒加载）
+  date: "span.card-date"           # 日期
+  next_page: "a.next-page"         # 下一页（找不到即视为末页）
+  empty_marker: "div.empty-tip"    # 空列表提示
+
+detail:
+  title: "h1.article-title"
+  summary: "div.article-summary"
+  published_at: "time.pub-time"
+  published_at_attr: "datetime"    # 优先取属性，取不到再用文本
+  author: "span.author-name"
+  category: "a.cat-link"
+  tags: "div.tag-list a"
+  content: "div.article-content"   # 正文容器（必填）
+  cover: "meta[property='og:image']"
+
+  # 解析前整段删除的广告 / 冗余节点
+  remove:
+    - "div.ad-block"
+    - "div.recommend"
+    - "div.qrcode"
+    - "div.share-bar"
+    - "div.comment-area"
+    - "script"
+    - "style"
+    - "noscript"
+    - "iframe.ad-frame"
+    - "form"
+
+  # 正文中命中这些词的行会被丢弃（宁可少留，不留广告）
+  ad_keywords:
+    - "扫码关注"
+    - "点击下载APP"
+    - "限时优惠"
+    - "本站由"
+    - "广告推广"
+
+# -----------------------------------------------------------------------------
+# 媒体识别
+# -----------------------------------------------------------------------------
+media:
+  image_exts: ["jpg", "jpeg", "png", "gif", "webp", "bmp", "svg", "avif"]
+  file_exts:
+    ["pdf", "zip", "rar", "7z", "tar", "gz", "doc", "docx", "xls", "xlsx",
+     "ppt", "pptx", "epub", "txt", "csv", "mp3", "wav", "flac",
+     "mp4", "mkv", "mov", "avi", "webm"]
+  # iframe 内嵌播放器白名单（留空表示全部记录为 embed，但不下载）
+  embed_allow_domains: []

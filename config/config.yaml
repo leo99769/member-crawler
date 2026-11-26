@@ -1,0 +1,110 @@
+# =============================================================================
+# 采集行为配置（站点结构相关的内容在 selectors.yaml）
+# 合规提示：延迟与频率宁可保守，不要为了速度把账号跑挂。
+# =============================================================================
+
+site:
+  name: "demo-site"
+  base_url: "http://127.0.0.1:8765"     # 只填你有权访问、且已获得账号的站点
+  encoding: "utf-8"                     # 响应头没给 charset 时的兜底编码
+  verify_ssl: true
+  respect_robots: true                  # 强烈建议保持 true
+  robots_user_agent: "MemberCrawler/1.0"
+  robots_on_error: "allow"              # robots.txt 取不到时：allow（宽松）/ deny（严格）
+  default_referer: ""
+
+# -----------------------------------------------------------------------------
+# 登录态
+# mode=form        用账号密码登录（凭据从环境变量或本地文件读，不写进仓库）
+# mode=cookie_file 只加载已保存的 Cookie（适合扫码/短信登录后手工导入）
+# mode=none        站点无需登录
+# -----------------------------------------------------------------------------
+auth:
+  mode: "form"
+  login_path: "/login"
+  login_method: "POST"
+  username_field: "username"
+  password_field: "password"
+  extra_fields: {}
+  csrf_field: "csrf_token"
+  csrf_regex: 'name=["'']csrf_token["'']\s+value=["'']([^"'']+)["'']'
+  success_marker: "会员中心"
+  failure_marker: "用户名或密码错误"
+
+  username_env: "CRAWLER_USERNAME"
+  password_env: "CRAWLER_PASSWORD"
+  credentials_file: "config/credentials.local.yaml"   # 已在 .gitignore 中
+
+  cookie_file: "data/state/cookies.json"
+  check_path: "/account"
+  check_marker: "会员中心"
+  logged_out_marker: "请先登录"
+  recheck_every_requests: 150           # 每 N 次请求校验一次登录态，0=只在启动时校验
+  auto_relogin: true
+
+# -----------------------------------------------------------------------------
+# 请求层
+# -----------------------------------------------------------------------------
+http:
+  user_agents:
+    - "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    - "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
+    - "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0"
+  headers:
+    Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8"
+    Accept-Language: "zh-CN,zh;q=0.9,en;q=0.6"
+    Cache-Control: "no-cache"
+    Pragma: "no-cache"
+    Upgrade-Insecure-Requests: "1"
+  timeout: 15
+  connect_timeout: 8
+  max_retries: 3
+  backoff_base: 1.6
+  backoff_max: 20
+  delay_min: 1.0                        # 每次请求前的随机间隔下界（秒）
+  delay_max: 2.5
+  jitter: true
+  rate_limit:
+    requests_per_minute: 40             # 全局限速，与并发数共同生效
+    burst: 4
+  concurrency: 2                        # 详情页并发线程数（受全局限速器约束）
+  ban:
+    status_codes: [403, 429]
+    keywords: ["访问过于频繁", "请求频繁", "人机验证", "验证码", "captcha", "blocked", "forbidden"]
+    cooldown_seconds: 60                # 命中风控后冷静多久
+    max_consecutive: 4                  # 连续命中多少次判定为被封，安全停止
+  max_bytes: 8388608                    # 单页响应上限，防止被超大文件拖死
+
+# -----------------------------------------------------------------------------
+# 调度
+# -----------------------------------------------------------------------------
+crawl:
+  listing_path: "/category/{slug}/page/{page}"
+  first_page: 1
+  max_pages: 200                        # 单分类硬上限，防止分页死循环
+  stop_when_next_missing: true          # 配置了下一页选择器且找不到时判定为末页
+  max_consecutive_page_failures: 3
+  incremental_overlap_pages: 2          # 增量模式：连续 N 页全是旧数据才停
+  max_media_per_item: 30
+  max_content_chars: 200000
+
+# -----------------------------------------------------------------------------
+# 存储与归档
+# -----------------------------------------------------------------------------
+storage:
+  db_path: "data/crawler.db"
+  raw_dir: "data/raw"
+  media_dir: "data/media"
+  state_dir: "data/state"
+  soft_delete: true
+  download_media: true
+  download_kinds: ["image", "file"]     # video 只记录地址不下载，避免占满磁盘
+  max_media_bytes: 10485760
+
+logging:
+  level: "INFO"                         # DEBUG 会打印每个请求
+  dir: "logs"
+  file: "crawler.log"
+  max_bytes: 5242880
+  backup_count: 5
+  console: true
