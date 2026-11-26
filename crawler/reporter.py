@@ -83,7 +83,8 @@ class Reporter:
     # ------------------------------------------------------------ 汇总
     def build_summary(self, storage_stats: dict, per_category: list[dict],
                       failures: list, http_stats: dict, archive_summary: str,
-                      abort_reason: str = "", db_path: str = "") -> str:
+                      abort_reason: str = "", db_path: str = "",
+                      limit_note: str = "") -> str:
         s = self.stats
         lines = []
         lines.append("=" * 62)
@@ -94,6 +95,8 @@ class Reporter:
         lines.append(f" 耗时    : {s.elapsed_text}")
         if abort_reason:
             lines.append(f" 中止原因: {abort_reason}")
+        if limit_note:
+            lines.append(f" 数量限制: {limit_note}")
         lines.append("-" * 62)
         lines.append(f" 列表页  : 成功 {s.pages_ok} / 失败 {s.pages_failed}")
         lines.append(f" 条目    : 发现 {s.items_seen} | 新增 {s.items_new} | 已存在 {s.items_existing}")

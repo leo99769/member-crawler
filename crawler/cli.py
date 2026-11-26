@@ -59,6 +59,7 @@ def build_parser() -> argparse.ArgumentParser:
     crawl.add_argument("--delay-min", type=float, help="覆盖最小延迟（秒）")
     crawl.add_argument("--delay-max", type=float, help="覆盖最大延迟（秒）")
     crawl.add_argument("--max-pages", type=int, help="覆盖单分类最大页数")
+    crawl.add_argument("--max-items", type=int, help="本次最多处理多少条详情（0 表示不限制）")
     crawl.add_argument("--no-media", action="store_true", help="只记录媒体地址，不下载文件")
 
     db = sub.add_parser("db", help="数据库查看与维护")
@@ -85,6 +86,8 @@ def build_overrides(args) -> dict:
         overrides.setdefault("http", {})["delay_max"] = args.delay_max
     if getattr(args, "max_pages", None):
         overrides.setdefault("crawl", {})["max_pages"] = args.max_pages
+    if getattr(args, "max_items", None) is not None:
+        overrides.setdefault("crawl", {})["max_items"] = args.max_items
     if getattr(args, "no_media", False):
         overrides.setdefault("storage", {})["download_media"] = False
     return overrides

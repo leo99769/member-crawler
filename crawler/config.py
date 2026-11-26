@@ -75,6 +75,7 @@ DEFAULTS: dict[str, Any] = {
         "listing_path": "",
         "first_page": 1,
         "max_pages": 200,
+        "max_items": 0,
         "stop_when_next_missing": True,
         "max_consecutive_page_failures": 3,
         "incremental_overlap_pages": 2,
@@ -232,6 +233,8 @@ def validate(cfg: Config, sel: Config) -> None:
         raise ConfigError("http.rate_limit.requests_per_minute 必须大于 0")
     if int(cfg.get("crawl.max_pages", 0)) < 1:
         raise ConfigError("crawl.max_pages 至少为 1")
+    if int(cfg.get("crawl.max_items", 0) or 0) < 0:
+        raise ConfigError("crawl.max_items 不能为负数（0 表示不限制）")
 
     on_error = str(cfg.get("site.robots_on_error", "allow")).lower()
     if on_error not in ("allow", "deny"):

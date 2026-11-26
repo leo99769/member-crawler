@@ -176,7 +176,17 @@ def join_tags(tags: list[str], limit: int = 20) -> list[str]:
 
 # ---------------------------------------------------------------- 时间解析
 
-_DT_PREFIX = re.compile(r"^(发布(时间|于)?|更新(时间|于)?|发表(时间|于)?|时间|日期|posted\s*on|updated)\s*[:：]?\s*", re.I)
+_DT_PREFIX = re.compile(r"^(发布(时间|于)?|更新(时间|于)?|发表(时间|于)?|时间|日期|posted\s*on|updated|taken\s*on|taken|created\s*on|created|uploaded\s*on|uploaded|published\s*on|published)\s*[:：]?\s*", re.I)
+
+#: 英文月份 → 数字，避免依赖系统 locale
+_EN_MONTHS = {
+    "january": 1, "february": 2, "march": 3, "april": 4, "may": 5, "june": 6,
+    "july": 7, "august": 8, "september": 9, "october": 10, "november": 11, "december": 12,
+    "jan": 1, "feb": 2, "mar": 3, "apr": 4, "jun": 6, "jul": 7, "aug": 8,
+    "sep": 9, "sept": 9, "oct": 10, "nov": 11, "dec": 12,
+}
+_EN_DATE = re.compile(
+    r"(\d{1,2})\s+([A-Za-z]{3,9})\.?\s+(\d{4})(?:[,\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?")
 
 _FORMATS = (
     "%Y-%m-%d %H:%M:%S",
@@ -248,7 +258,19 @@ def parse_datetime(text: str | None, now: datetime | None = None) -> str:
                 dt = dt.replace(hour=int(hm.group(1)), minute=int(hm.group(2)), second=0)
             return dt.replace(microsecond=0).isoformat(timespec="seconds")
 
-    # 3) 常见格式（中文日期先归一）
+    # 3) 英文日期：23 May 2022, 11:00:14 / May 23, 2022
+    m = _EN_DATE.search(raw_no_prefix)
+    if m:
+        month = _EN_MONTHS.get(m.group(2).lower())
+        if month:
+            try:
+                dt = datetime(int(m.group(3)), month, int(m.group(1)),
+                              int(m.group(4) or 0), int(m.group(5) or 0), int(m.group(6) or 0))
+                return dt.isoformat(timespec="seconds")
+            except ValueError:
+                pass
+
+    # 4) 常见格式（中文日期先归一）
     normalized = (
         raw_no_prefix.replace("年", "-").replace("月", "-").replace("日", " ")
         .replace("T", " ").strip()

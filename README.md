@@ -46,6 +46,30 @@ python -m crawler demo
 
 演示数据落在 `data/demo/`，可以直接用 SQLite 客户端打开 `data/demo/crawler.db` 看字段与内容。
 
+### 1.1 真实站点验证（Wikimedia Commons）
+
+仓库附带一份现成的 Commons 配置，可直接复现「50 张自由许可图片」的完整采集：
+
+```bash
+python -m crawler -c config/commons.config.yaml -s config/commons.selectors.yaml \
+  crawl --mode pages --category Domestic_cats --pages 1 --max-items 50
+```
+
+实测结果（2026-11-26）：
+
+| 指标 | 结果 |
+| --- | --- |
+| 列表条目 | 74（分类页一页） |
+| 详情成功 | 50 |
+| 图片下载 | 50 个 / 7.17 MB（49 JPEG + 1 PNG，37KB~453KB） |
+| 失败 / 风控 | 0 / 0 |
+| 耗时 | 约 2 分钟（60 请求/分钟，2 并发） |
+
+图片在 `data/commons/media/`，原始页面在 `data/commons/raw/`，可视化清单是 `data/commons/gallery.html`。
+Commons 内容为自由许可，但署名要求各不相同，二次使用前请点开来源页确认。
+
+> 为什么不用商业图库做测试：商业图库的图片是签约素材，批量下载（即使带水印）超出个人学习范围，也可能违反站点条款。robots.txt 允许抓页面，并不等于授权你复制图片。
+
 ---
 
 ## 2. 目录结构
@@ -55,6 +79,8 @@ member-crawler/
 ├── config/
 │   ├── config.yaml               # 行为配置：延迟、并发、页码、Headers、账号来源
 │   ├── selectors.yaml            # 站点选择器：换站只改这一份
+│   ├── commons.config.yaml       # 真实站点验证：Wikimedia Commons
+│   ├── commons.selectors.yaml
 │   └── credentials.example.yaml  # 本地凭据样例（真实文件被 gitignore）
 ├── crawler/
 │   ├── app.py                    # 组件装配
@@ -155,8 +181,9 @@ python -m crawler crawl --mode full
 | `crawl --mode retry --limit 200` | 补爬：重试所有「待补爬」记录 |
 | `crawl --mode full --resume` | 从断点继续（上次被 Ctrl+C / 断网 / 封禁打断） |
 | `crawl --mode full --refresh` | 已爬过的也重新抓（内容更新时用） |
+| `crawl ... --max-items 50` | 本次最多处理 50 条详情，适合小流量试跑 |
 
-常用覆盖参数：`--concurrency 1`、`--delay-min 2 --delay-max 4`、`--max-pages 20`、`--no-media`。
+常用覆盖参数：`--concurrency 1`、`--delay-min 2 --delay-max 4`、`--max-pages 20`、`--max-items 50`、`--no-media`。
 
 ### 断点续爬怎么工作
 
@@ -315,6 +342,7 @@ logs/
 | `site.respect_robots` | 是否遵守 robots | 保持 `true` |
 | `crawl.listing_path` | 分页模板 | 必须含 `{slug}` `{page}` |
 | `crawl.max_pages` | 单分类页数上限 | 防止分页死循环 |
+| `crawl.max_items` | 本次详情处理上限 | 0 不限；试跑填 50 |
 | `crawl.incremental_overlap_pages` | 增量判定页数 | 2~3 |
 | `http.delay_min/max` | 请求间隔 | 1~3 秒起步 |
 | `http.rate_limit.requests_per_minute` | 全局速率 | 20~40 |

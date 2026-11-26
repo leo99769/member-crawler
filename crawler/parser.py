@@ -164,6 +164,15 @@ class Parser:
         if not title:
             raise ParseError("标题提取失败")
 
+        # 去掉站点前缀，例如 Commons 的 "File : xxx.jpg"
+        strip_regex = str(self.sel.get("detail.title_strip_regex", "") or "").strip()
+        if strip_regex:
+            try:
+                stripped = re.sub(strip_regex, "", title).strip()
+                title = stripped or title
+            except re.error:
+                self.log.warning("title_strip_regex 非法：%s", strip_regex)
+
         # 2) 取出正文容器（在删除广告之前定位，避免容器被误删）
         content_node = self._pick_content(soup)
         if content_node is None:

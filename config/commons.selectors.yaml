@@ -1,0 +1,55 @@
+# =============================================================================
+# Wikimedia Commons 选择器
+# 分类页结构：#mw-category-media 下的 gallerybox 列表
+# 文件页结构：MediaWiki 标准文件描述页
+# =============================================================================
+
+categories:
+  - slug: "Domestic_cats"
+    name: "家猫（Commons）"
+
+listing:
+  item: "#mw-category-media li"          # 分类页里的每个文件缩略块
+  link: ".gallerytext a"                 # 文件名链接（thumb 里的 a 没有文字）
+  title: ".gallerytext a"
+  summary: ""
+  cover: "img"
+  date: ""
+  next_page: ""                          # 一页展示足够，不做翻页
+  empty_marker: "#mw-category-media"
+  skip_url_patterns:
+    - "/wiki/Category:"
+    - "/wiki/Special:"
+    - "/wiki/Help:"
+    - "/wiki/File_talk:"
+
+detail:
+  title: "#firstHeading"
+  title_strip_regex: '^\s*File\s*:\s*'   # "File : xxx.jpg" → "xxx.jpg"
+  summary: "#fileinfotpl_desc + td"
+  published_at: "#fileinfotpl_date + td"
+  published_at_attr: ""
+  author: "#fileinfotpl_aut + td"
+  category: ""
+  tags: "#mw-normal-catlinks li a"
+  content: "#mw-content-text"
+  cover: "meta[property='og:image']"
+
+  remove:
+    - "#toc"
+    - ".mw-editsection"
+    - ".navbox"
+    - ".sistersitebox"
+    - ".printfooter"
+    - "style"
+    - "script"
+    - "noscript"
+
+  ad_keywords: []
+
+media:
+  image_exts: ["jpg", "jpeg", "png", "gif", "webp", "bmp", "svg", "avif"]
+  file_exts:
+    ["pdf", "zip", "rar", "7z", "doc", "docx", "xls", "xlsx", "ppt", "pptx",
+     "epub", "txt", "csv", "mp3", "wav", "mp4", "webm"]
+  embed_allow_domains: []

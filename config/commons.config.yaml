@@ -1,0 +1,77 @@
+# =============================================================================
+# Wikimedia Commons 测试配置（真实站点小流量验证）
+# 用途：验证「列表 → 详情 → 图片下载 → 归档 → 入库」全链路
+# 说明：Commons 内容为自由许可，但仍保留来源 URL 与作者信息，便于署名。
+# =============================================================================
+
+site:
+  name: "wikimedia-commons"
+  base_url: "https://commons.wikimedia.org"
+  encoding: "utf-8"
+  verify_ssl: true
+  respect_robots: true
+  robots_user_agent: "MemberCrawler/1.0 (personal study; local archive)"
+  robots_on_error: "deny"          # 拿不到 robots.txt 就不抓，测试场景从严
+  default_referer: ""
+
+auth:
+  mode: "none"                     # Commons 公开可读，无需登录
+  cookie_file: "data/commons/state/cookies.json"
+  check_path: ""
+  check_marker: ""
+  logged_out_marker: ""
+  recheck_every_requests: 0
+
+http:
+  user_agents:
+    - "MemberCrawler/1.0 (personal study; local archive)"
+  headers:
+    Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+    Accept-Language: "en-US,en;q=0.9"
+  timeout: 30
+  connect_timeout: 10
+  max_retries: 3
+  backoff_base: 1.5
+  backoff_max: 15
+  delay_min: 0.6                   # 对公共站点保持克制
+  delay_max: 1.2
+  jitter: true
+  rate_limit:
+    requests_per_minute: 60
+    burst: 6
+  concurrency: 2
+  ban:
+    status_codes: [403, 429]
+    keywords: ["too many requests", "rate limit", "captcha", "access denied"]
+    cooldown_seconds: 60
+    max_consecutive: 3
+  max_bytes: 8388608
+
+crawl:
+  listing_path: "/wiki/Category:{slug}?page={page}"
+  first_page: 1
+  max_pages: 1                     # 该分类一页展示 74 个文件，测试只需第一页
+  max_items: 50                    # 本次只抓 50 条详情
+  stop_when_next_missing: false
+  max_consecutive_page_failures: 2
+  incremental_overlap_pages: 1
+  max_media_per_item: 1            # 只保留主图（og:image 的 1200px 预览）
+  max_content_chars: 60000
+
+storage:
+  db_path: "data/commons/crawler.db"
+  raw_dir: "data/commons/raw"
+  media_dir: "data/commons/media"
+  state_dir: "data/commons/state"
+  soft_delete: true
+  download_media: true
+  download_kinds: ["image"]
+  max_media_bytes: 8388608
+
+logging:
+  level: "INFO"
+  dir: "logs/commons"
+  file: "commons.log"
+  max_bytes: 5242880
+  backup_count: 3
+  console: true

@@ -59,6 +59,9 @@ class Scheduler:
         self.concurrency = max(1, int(cfg.get("http.concurrency", 2)))
         self.first_page = int(cfg.get("crawl.first_page", 1))
         self.max_pages = int(cfg.get("crawl.max_pages", 200))
+        self.max_items = int(cfg.get("crawl.max_items", 0) or 0)
+        self._detail_budget = self.max_items
+        self.limit_reached = False
         self.stop_when_next_missing = bool(cfg.get("crawl.stop_when_next_missing", True))
         self.max_page_failures = max(1, int(cfg.get("crawl.max_consecutive_page_failures", 3)))
         self.overlap = max(1, int(cfg.get("crawl.incremental_overlap_pages", 2)))
@@ -92,7 +95,7 @@ class Scheduler:
                 self._retry_pending(limit or 200)
             else:
                 for cat, start, end, incremental in self._build_tasks(mode, category, pages):
-                    if self.aborted:
+                    if self.aborted or self.limit_reached:
                         break
                     self._crawl_category(cat, start, end, incremental, refresh)
         except ConfigError:
@@ -154,7 +157,7 @@ class Scheduler:
         consecutive_known = 0
         fail_streak = 0
 
-        while page <= end and not self.aborted:
+        while page <= end and not self.aborted and not self.limit_reached:
             if self.checkpoint.is_page_done(slug, page):
                 self.log.debug("跳过已完成页：%s p%d", slug, page)
                 page += 1
@@ -265,6 +268,18 @@ class Scheduler:
             targets = list(items)
         if not targets:
             return counts
+
+        # 总量限制：先小流量验证时用，达到上限后停止后续分类
+        if self.max_items:
+            if self._detail_budget <= 0:
+                self.limit_reached = True
+                return counts
+            if len(targets) > self._detail_budget:
+                targets = targets[:self._detail_budget]
+            self._detail_budget -= len(targets)
+            if self._detail_budget <= 0:
+                self.limit_reached = True
+                self.log.info("已达到 max_items=%d 上限，停止后续采集", self.max_items)
 
         total = len(targets)
         success_urls: list[str] = []
@@ -405,7 +420,7 @@ class Scheduler:
             return
         self.log.info("断点续爬：先处理上轮遗留详情 %d 条", len(pending))
         for start in range(0, len(pending), 100):
-            if self.aborted:
+            if self.aborted or self.limit_reached:
                 break
             batch = pending[start:start + 100]
             self.log.info("遗留详情 %d/%d", min(start + len(batch), len(pending)), len(pending))
@@ -418,7 +433,7 @@ class Scheduler:
             return
         self.log.info("补爬模式：待处理 %d 条", len(items))
         for start in range(0, len(items), 50):
-            if self.aborted:
+            if self.aborted or self.limit_reached:
                 break
             batch = items[start:start + 50]
             self._process_details(batch, "retry", "", refresh=True)
@@ -456,7 +471,9 @@ class Scheduler:
         summary = self.reporter.build_summary(
             storage_stats, per_category, failures, http_stats, archive_summary,
             abort_reason=self.abort_reason if self.aborted else "",
-            db_path=str(self.storage.db_path))
+            db_path=str(self.storage.db_path),
+            limit_note=(f"已达到 max_items={self.max_items} 上限，"
+                        f"其余列表记录保留为「待补爬」" if self.limit_reached else ""))
 
         report_path, csv_path = self.reporter.write_reports(
             summary, storage_stats, per_category, failures, http_stats)

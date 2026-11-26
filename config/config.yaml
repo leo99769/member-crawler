@@ -82,6 +82,7 @@ crawl:
   listing_path: "/category/{slug}/page/{page}"
   first_page: 1
   max_pages: 200                        # 单分类硬上限，防止分页死循环
+  max_items: 0                          # 本次最多处理多少条详情，0=不限制（先用 50 试跑很合适）
   stop_when_next_missing: true          # 配置了下一页选择器且找不到时判定为末页
   max_consecutive_page_failures: 3
   incremental_overlap_pages: 2          # 增量模式：连续 N 页全是旧数据才停
